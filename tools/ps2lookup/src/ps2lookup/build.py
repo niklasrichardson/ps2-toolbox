@@ -14,7 +14,9 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import links as links_module
 from .errors import DataError
+from .links import AdfCard, FruCard
 from .normalise import normalise, ocr1, ocr2
 
 FRU_BUNDLE = Path("fru-lookup/fru-data.js")
@@ -22,7 +24,7 @@ MCA_BUNDLE = Path("mca-lookup/catalogue-data.js")
 VERSION_FILE = Path("VERSION")
 
 # Raise when the index layout or the payload built here changes.
-INDEX_FORMAT = "1"
+INDEX_FORMAT = "2"
 
 _METHOD_RANK = {
     "manual parts list": 0, "FRU column": 1, "FRU index": 2, "manual FRU field": 3,
@@ -68,6 +70,7 @@ def payload(**fields) -> dict:
         "description": None, "category": None, "families": [], "machines": [],
         "machine_type": None, "model": None, "fru_count": None,
         "related": [], "adf_ids": [], "adf_files": [], "sources": [],
+        "adf_links": [], "fru_links": [],
     }
     unknown = set(fields) - set(base)
     if unknown:
@@ -99,7 +102,7 @@ class _Builder:
             self.terms.add((key, entry_id, field, value))
 
 
-def _fru(builder: _Builder, data: dict) -> None:
+def _fru(builder: _Builder, data: dict, cards: dict[str, FruCard], bodies: dict[str, dict]) -> None:
     documents = data["documents"]
     machine_parts: dict[str, set[str]] = {}
     machine_families: dict[str, Counter] = {}
@@ -120,13 +123,17 @@ def _fru(builder: _Builder, data: dict) -> None:
                 machine_families.setdefault(machine_type, Counter()).update(_split(family_label))
                 machine_documents.setdefault(machine_type, []).append(document_id)
         description = next((r[1] for r in records if r[1]), None)
-        entry = builder.add("fru", number, payload(
+        cards[number.upper()] = FruCard(
+            number, _ordered(r[1] for r in records if r[1]), set(families),
+        )
+        body = bodies[number.upper()] = payload(
             description=description,
             families=_ordered(families),
             machines=_ordered(machines),
             related=[{"kind": k, "number": v} for k, v in _ordered(related)],
             sources=sources,
-        ))
+        )
+        entry = builder.add("fru", number, body)
         builder.term(entry, "number", number)
         for kind, value in _ordered(related):
             builder.term(entry, f"related:{kind}", value)
@@ -144,7 +151,7 @@ def _fru(builder: _Builder, data: dict) -> None:
         builder.term(entry, "machine_type", machine_type)
 
 
-def _adf(builder: _Builder, data: dict) -> None:
+def _adf(builder: _Builder, data: dict, cards: dict[str, AdfCard], bodies: dict[str, dict]) -> None:
     by_code: dict[str, list[list]] = {}
     for record in data["records"]:
         if record[0]:
@@ -173,7 +180,8 @@ def _adf(builder: _Builder, data: dict) -> None:
         models = planars.get(code, []) if planar else []
         if models and planar_source:
             sources.append(source("Ardent Tools", "Planar ID list", planar_source, method="Planar ID"))
-        entry = builder.add("adf", code, payload(
+        cards[code] = AdfCard(code, _ordered(names))
+        body = bodies[code] = payload(
             description=names[0] if names else None,
             category=categories.most_common(1)[0][0] if categories else "Unclassified",
             families=["MCA"],
@@ -181,7 +189,8 @@ def _adf(builder: _Builder, data: dict) -> None:
             adf_ids=[code],
             adf_files=files,
             sources=sources,
-        ))
+        )
+        entry = builder.add("adf", code, body)
         builder.term(entry, "adf_id", code)
         for record in records:
             if record[1]:
@@ -189,14 +198,30 @@ def _adf(builder: _Builder, data: dict) -> None:
 
 
 def source_paths(data_dir: Path) -> list[Path]:
-    return [data_dir / VERSION_FILE, data_dir / FRU_BUNDLE, data_dir / MCA_BUNDLE]
+    """The files an index depends on. The optional links file counts only when present."""
+    paths = [data_dir / VERSION_FILE, data_dir / FRU_BUNDLE, data_dir / MCA_BUNDLE]
+    if (data_dir / links_module.LINKS_FILE).is_file():
+        paths.append(data_dir / links_module.LINKS_FILE)
+    return paths
+
+
+def _links(fru_cards, fru_bodies, adf_cards, adf_bodies, data_dir: Path) -> None:
+    links_module.attach(fru_cards, adf_cards, links_module.load_stated(data_dir), source)
+    for number, card in fru_cards.items():
+        body = fru_bodies[number]
+        body["adf_links"] = card.links
+        body["adf_ids"] = _ordered(x["adf_id"] for x in card.links if x["link_type"] == "stated")
+    for code, card in adf_cards.items():
+        adf_bodies[code]["fru_links"] = card.links
 
 
 def build_index(data_dir: Path, target: Path, meta: dict[str, str]) -> None:
     """Write the index to a temporary file in the target folder, then rename it into place."""
     builder = _Builder()
-    _fru(builder, load_bundle(data_dir / FRU_BUNDLE))
-    _adf(builder, load_bundle(data_dir / MCA_BUNDLE))
+    fru_cards, fru_bodies, adf_cards, adf_bodies = {}, {}, {}, {}
+    _fru(builder, load_bundle(data_dir / FRU_BUNDLE), fru_cards, fru_bodies)
+    _adf(builder, load_bundle(data_dir / MCA_BUNDLE), adf_cards, adf_bodies)
+    _links(fru_cards, fru_bodies, adf_cards, adf_bodies, data_dir)
 
     target.parent.mkdir(parents=True, exist_ok=True)
     handle, temp_name = tempfile.mkstemp(prefix=target.stem + ".", suffix=".tmp", dir=target.parent)

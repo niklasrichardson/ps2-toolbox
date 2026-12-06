@@ -10,7 +10,7 @@ Offline-capable IBM hardware lookups from public references.
 
 ## Tools
 
-- [ps2lookup](tools/ps2lookup/README.md) is an offline Python library and CLI that looks up FRU, part, option and marketing numbers, MCA ADF IDs and machine types in this repository's data files. Other tools, such as ebay-poster, use it. Run `uv run pytest -q` in `tools/ps2lookup` to test it.
+- [ps2lookup](tools/ps2lookup/README.md) is an offline Python library and CLI that looks up FRU, part, option and marketing numbers, MCA ADF IDs and machine types in this repository's data files. Other tools can import it or call its CLI. Run `uv run pytest -q` in `tools/ps2lookup` to test it.
 
 Keep this directory tree together and open `index.html` to browse offline. Each lookup directory has its own data file. The tools share the Carbon stylesheet and IBM Plex Sans font in `assets`.
 

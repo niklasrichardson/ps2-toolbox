@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -109,7 +110,7 @@ def test_machine_type_model(catalogue):
     result = catalogue.lookup("8573-121")
     assert keys(result) == [("machine", "8573-121", "exact"), ("machine", "8573", "normalised")]
     by_type = result.matches[1]
-    assert (by_type.machine_type, by_type.model, by_type.score, by_type.fru_count) == ("8573", "121", 0.85, 1)
+    assert (by_type.machine_type, by_type.model, by_type.score, by_type.fru_count) == ("8573", "121", 0.85, 2)
 
 
 def test_kinds_and_limit(catalogue):
@@ -135,7 +136,7 @@ def test_to_dict_shape(catalogue):
     assert list(match) == [
         "kind", "key", "match_type", "score", "matched_on", "ocr_substitutions", "description",
         "category", "families", "machines", "machine_type", "model", "fru_count", "related",
-        "adf_ids", "adf_files", "sources",
+        "adf_ids", "adf_files", "sources", "adf_links", "fru_links",
     ]
     assert list(match["sources"][0]) == [
         "collection", "title", "url", "host", "ardent_tool", "locator", "method", "label",
@@ -233,3 +234,47 @@ def test_real_data_smoke():
     assert real.lookup("78X8905").matches[0].match_type == "related"
     assert real.lookup("OOO12OO").matches[0].key == "0001200"
     assert any(m.kind == "machine" and m.key == "8573" for m in real.lookup("8573-121").matches)
+
+
+def test_name_match_links_are_unverified_hints(catalogue):
+    fru = catalogue.lookup("74F9415").matches[0]
+    assert fru.adf_ids == ()  # name matches never fill adf_ids
+    (link,) = fru.adf_links
+    assert (link.fru, link.adf_id, link.link_type, link.source) == ("74F9415", "E001", "name_match", None)
+    assert 0.1 <= link.score <= 0.5
+    assert link.fru_description == "Token Ring 16/4 Adapter/A"
+    assert link.adf_name == "IBM Token-Ring Network 16/4 Adapter/A"
+    assert set(link.matched_tokens) >= {"TOKEN", "RING"}
+    adf = catalogue.lookup("E001").matches[0]
+    assert [x.fru for x in adf.fru_links] == ["74F9415"]
+
+
+def test_name_match_skips_other_buses_and_non_cards(catalogue):
+    assert catalogue.lookup("25H4379").matches[0].adf_links == ()  # PCI card
+    assert catalogue.lookup("80F1939").matches[0].adf_links == ()  # a cable
+    assert catalogue.lookup("8F62").matches[0].fru_links == ()
+
+
+def test_stated_links_fill_adf_ids(toolbox):
+    (toolbox / "fru-lookup/adf-links.json").write_text(json.dumps({"links": [
+        {"fru": "74f9415", "adf_id": "@e001", "collection": "Ardent Tools", "title": "Token-Ring 16/4 Adapter/A",
+         "url": "https://www.ardent-tool.com/adapters/tr.html", "locator": "FRU table"},
+        {"fru": "33F8354", "adf_id": "8EFE", "collection": "Ardent Tools", "title": "SCSI", "url": None},
+        {"fru": "NOSUCH1", "adf_id": "8EFE", "collection": "x", "title": "x", "url": None},
+    ]}))
+    catalogue = Catalogue.open(toolbox)
+    fru = catalogue.lookup("74F9415").matches[0]
+    assert fru.adf_ids == ("E001",)
+    (link,) = fru.adf_links  # the stated link replaces the name match for the same pair
+    assert (link.link_type, link.score) == ("stated", 1.0)
+    assert (link.source.title, link.source.host, link.source.ardent_tool) == (
+        "Token-Ring 16/4 Adapter/A", "www.ardent-tool.com", True)
+    assert catalogue.lookup("33F8354").matches[0].adf_ids == ("8EFE",)
+    assert [x.fru for x in catalogue.lookup("8EFE").matches[0].fru_links] == ["33F8354"]
+    assert catalogue.versions.data_hash != Catalogue.open(write_toolbox(toolbox.parent / "plain")).versions.data_hash
+
+
+def test_bad_links_file_raises_data_error(toolbox):
+    (toolbox / "fru-lookup/adf-links.json").write_text('{"links": [{"fru": 1}]}')
+    with pytest.raises(DataError, match="links file"):
+        Catalogue.open(toolbox)

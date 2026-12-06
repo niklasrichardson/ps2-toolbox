@@ -22,6 +22,9 @@ FRU = {
         ["00F2054", [[2, "MONO 12-Inch", "PS/2", "8525", [["marketing", "78X8905"]], "row 2", "FRU column"]]],
         ["0001200", [[0, "Processor", "PC Server", "8573-121", [], "row 9", "FRU column"]]],
         ["55B1234", [[0, "", "", "", [], "row 10", "FRU column"]]],
+        ["74F9415", [[0, "Token Ring 16/4 Adapter/A", "PS/2", "8573", [], "row 11", "FRU column"]]],
+        ["25H4379", [[0, "Ethernet 10/100 PCI Adapter", "PC Server", "", [], "row 12", "FRU column"]]],
+        ["80F1939", [[0, "Token Ring 16/4 Adapter Cable", "PS/2", "", [], "row 13", "FRU column"]]],
     ],
 }
 
@@ -35,6 +38,12 @@ MCA = {
          "https://www.ardent-tool.com/adapters/adf/@8efe.adf", "1.3", "bb", "IBM PS/2 SCSI Adapter", "ADF header", "ADF"],
         ["FBFF", "@FBFF.ADF", "System board", "Model 50 planar", "MCA Mafia", None, None, None, None, None,
          "Planar ADF"],
+        ["E001", "@e001.adf", "Token Ring", "IBM Token-Ring Network 16/4 Adapter/A", "Ardent Tools",
+         "https://www.ardent-tool.com/adapters/adf/@e001.adf", None, "cc", "IBM Token-Ring Network 16/4 Adapter/A",
+         None, "ADF"],
+        ["8F62", "@8f62.adf", "Ethernet", "IBM 10/100 Ethernet Adapter", "Ardent Tools",
+         "https://www.ardent-tool.com/adapters/adf/@8f62.adf", None, "dd", "IBM 10/100 Ethernet Adapter",
+         None, "ADF"],
         [None, "@085.pep", "Unclassified", "?", "Ardent Tools", "https://www.ardent-tool.com/x/@085.pep",
          None, None, None, None, "PEP"],
     ],

@@ -49,6 +49,32 @@ class AdfFile:
 
 
 @dataclass(frozen=True)
+class Link:
+    """A link between a FRU number and an ADF ID.
+
+    link_type "stated": a source gives both numbers (score 1.0).
+    link_type "name_match": similar names only; an unverified hint (score 0.1 to 0.5).
+    """
+    fru: str
+    adf_id: str
+    link_type: str
+    score: float
+    fru_description: str | None
+    adf_name: str | None
+    matched_tokens: tuple[str, ...]
+    source: Source | None
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Link:
+        return cls(
+            fru=data["fru"], adf_id=data["adf_id"], link_type=data["link_type"], score=data["score"],
+            fru_description=data["fru_description"], adf_name=data["adf_name"],
+            matched_tokens=tuple(data["matched_tokens"]),
+            source=Source(**data["source"]) if data["source"] else None,
+        )
+
+
+@dataclass(frozen=True)
 class MatchedOn:
     field: str
     value: str
@@ -73,6 +99,8 @@ class Match:
     adf_ids: tuple[str, ...]
     adf_files: tuple[AdfFile, ...]
     sources: tuple[Source, ...]
+    adf_links: tuple[Link, ...]
+    fru_links: tuple[Link, ...]
 
     @classmethod
     def from_payload(cls, kind, key, match_type, score, matched_on, subs, body, model=None) -> Match:
@@ -87,12 +115,22 @@ class Match:
             adf_ids=tuple(body["adf_ids"]),
             adf_files=tuple(AdfFile(**f) for f in body["adf_files"]),
             sources=tuple(Source(**s) for s in body["sources"]),
+            adf_links=tuple(Link.from_dict(x) for x in body["adf_links"]),
+            fru_links=tuple(Link.from_dict(x) for x in body["fru_links"]),
         )
 
     def to_dict(self) -> dict:
         # asdict keeps field order and turns tuples of dataclasses into lists of dicts.
-        data = asdict(self)
-        return {k: list(v) if isinstance(v, tuple) else v for k, v in data.items()}
+        return _lists(asdict(self))
+
+
+def _lists(value):
+    """Turn tuples into lists all the way down, so to_dict() equals the parsed JSON."""
+    if isinstance(value, dict):
+        return {k: _lists(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_lists(v) for v in value]
+    return value
 
 
 @dataclass(frozen=True)

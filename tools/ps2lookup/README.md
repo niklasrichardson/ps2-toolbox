@@ -104,7 +104,9 @@ Kinds:
           "related": [],
           "adf_ids": ["8EFE"],
           "adf_files": [{"filename": "@8efe.adf", "kind": "ADF", "sha256": "...", "version": null, "collection": "Ardent Tools", "url": "..."}],
-          "sources": [{"collection": "Ardent Tools", "title": "@8efe.adf", "url": "...", "host": "www.ardent-tool.com", "ardent_tool": true, "locator": null, "method": "ADF", "label": "IBM PS/2 SCSI Adapter"}]
+          "sources": [{"collection": "Ardent Tools", "title": "@8efe.adf", "url": "...", "host": "www.ardent-tool.com", "ardent_tool": true, "locator": null, "method": "ADF", "label": "IBM PS/2 SCSI Adapter"}],
+          "adf_links": [],
+          "fru_links": [{"fru": "...", "adf_id": "8EFE", "link_type": "name_match", "score": 0.42, "fru_description": "...", "adf_name": "IBM PS/2 SCSI Adapter", "matched_tokens": ["..."], "source": null}]
         }
       ]
     }
@@ -119,6 +121,23 @@ Field notes:
 - `sources[].ardent_tool` is true for `ardent-tool.com` and its subdomains. Use `host` to tell `www.ardent-tool.com` pages from `eprm.ardent-tool.com` EPRM pages.
 - `sources[].title` is the page name. `label` is the text that the source gives for this record.
 - `url` and `host` are `null` when a source has no public URL.
+
+## FRU-to-ADF links
+
+A `fru` match has `adf_links`, and an `adf` match has `fru_links`. Both use the same link shape. Each link has one of two types:
+
+- `stated`: a source gives both the FRU and the ADF ID for one card. The score is 1.0, and `source` names the page. Only stated links fill `adf_ids`.
+- `name_match`: the FRU description and the ADF adapter name share at least two informative words (`matched_tokens`). The score is 0.1 to 0.5, and `source` is `null`. **This is an unverified hint.** A person must check it before it is used as a fact.
+
+Name matching only uses FRUs in the PS/2, MCA, RS/6000 or PC Server families. It only uses descriptions that name an adapter or card. It skips descriptions that name another bus (ISA, EISA, PCI, PCMCIA, VLB, AGP) or a non-card part (cable, cover, bracket and similar). ADF names without "IBM" score lower. There are at most 3 candidates per FRU and 10 per ADF ID.
+
+Stated links come from the optional file `fru-lookup/adf-links.json`. The engine reads it only if it exists:
+
+```json
+{"links": [{"fru": "74F9415", "adf_id": "E001", "collection": "Ardent Tools", "title": "page name", "url": "https://...", "locator": "FRU table"}]}
+```
+
+The public data does not include this file yet. It must come from a crosswalk built in the PS/2 Toolbox workspace, using sources that state both numbers.
 
 Schema 1 only adds fields. A rename or removal raises `schema_version`.
 

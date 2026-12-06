@@ -85,7 +85,7 @@ def _git_commit(data_dir: Path) -> str | None:
         ).stdout.strip()
         status = subprocess.run(
             ["git", "-C", str(data_dir), "status", "--porcelain", "--",
-             *(str(p) for p in (build.VERSION_FILE, build.FRU_BUNDLE, build.MCA_BUNDLE))],
+             *(str(p) for p in build.source_paths(data_dir))],
             capture_output=True, text=True, timeout=5, check=True,
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError):

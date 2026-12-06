@@ -44,6 +44,12 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _link_text(item) -> str:
+    if item.link_type == "stated":
+        return f"stated in {item.source.title if item.source else 'source'}"
+    return f"candidate, unverified, score {item.score:.2f}"
+
+
 def _match_text(match: Match) -> list[str]:
     label = f"{match.kind:<7} {match.key}"
     if match.model:
@@ -66,6 +72,10 @@ def _match_text(match: Match) -> list[str]:
         shown = ", ".join(f"{r.kind} {r.number}" for r in match.related[:6])
         detail.append("related: " + shown + (" ..." if len(match.related) > 6 else ""))
     indent = " " * 19
+    for item in match.adf_links:
+        detail.append(f"ADF {item.adf_id}: {item.adf_name or '(no name)'} ({_link_text(item)})")
+    for item in match.fru_links:
+        detail.append(f"FRU {item.fru}: {item.fru_description or '(no description)'} ({_link_text(item)})")
     lines += [indent + item for item in detail]
     pages = list(dict.fromkeys((s.collection, s.title, s.host or "no URL") for s in match.sources))
     for collection, title, host in pages[:_SOURCES_SHOWN]:
